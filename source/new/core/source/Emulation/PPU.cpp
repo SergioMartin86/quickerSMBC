@@ -167,7 +167,11 @@ uint8_t PPU::readDataRegister()
 
 uint8_t PPU::readRegister(uint16_t address)
 {
-    static int cycle = 0;
+    // Per-thread: this only alternates PPUSTATUS to make the sprite-0-hit busy-wait loops exit. A plain
+    // `static` here is shared by all search threads, so its cache line bounces between every core (and it
+    // is a data race) -- that dominated readRegister's cost in the multithreaded search. thread_local
+    // removes the contention; the phase is irrelevant (any alternation terminates the loops).
+    static thread_local int cycle = 0;
     switch(address)
     {
     // PPUSTATUS
