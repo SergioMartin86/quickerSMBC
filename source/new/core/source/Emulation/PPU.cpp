@@ -3,6 +3,9 @@
 
 #include "PPU.hpp"
 
+// Defined in Main.cpp: false during a headless search, true only when a frame is actually being drawn.
+extern thread_local bool _doRendering;
+
 static const uint8_t nametableMirrorLookup[][4] = {
     {0, 0, 1, 1}, // Vertical
     {0, 1, 0, 1}  // Horizontal
@@ -501,6 +504,11 @@ void PPU::writeDataRegister(uint8_t value)
 
 void PPU::writeDMA(uint8_t page)
 {
+    // OAM is sprite data consumed only by rendering; the game never reads it back for logic (sprite-0
+    // hit is faked in readRegister, independent of OAM contents). During a headless search skip the
+    // 256-byte copy entirely -- it was ~6% of self-time. oamAddress is unaffected (+=256 wraps a uint8_t).
+    if (!_doRendering) return;
+
     uint16_t address = (uint16_t)page << 8;
     for (int i = 0; i < 256; i++)
     {
