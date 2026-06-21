@@ -26,6 +26,7 @@ void enableStateBlock(const std::string& block)
   if (block == "PPU") { _storePPUEnabled = true; return; }
   if (block == "DST") { _storeDataStorageEnabled = true; return; }
   if (block == "STK") { _storeStackEnabled = true; return; }
+  if (block == "SPR") { _storeSpriteBufferEnabled = true; return; }
 
   fprintf(stderr, "Property name: '%s' not recognized", block.c_str());
   exit(-1);
@@ -36,6 +37,7 @@ void disableStateBlock(const std::string& block)
   if (block == "PPU") { _storePPUEnabled = false; return; }
   if (block == "DST") { _storeDataStorageEnabled = false; return; }
   if (block == "STK") { _storeStackEnabled = false; return; }
+  if (block == "SPR") { _storeSpriteBufferEnabled = false; return; }
 
   fprintf(stderr, "Property name: '%s' not recognized", block.c_str());
   exit(-1);

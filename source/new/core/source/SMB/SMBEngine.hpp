@@ -107,7 +107,9 @@ inline size_t getStateSize()
     size += sizeof(dataStorage);
  }
 
- size += sizeof(ram);
+ // The $0200-$02FF page is SMB's sprite (OAM) DMA staging buffer: the game rewrites it every frame and
+ // only DMAs it out for rendering, never reading it for gameplay, so it can be excluded from the state.
+ size += _storeSpriteBufferEnabled ? sizeof(ram) : (sizeof(ram) - 0x100);
  size += sizeof(returnIndexStack);
  size += sizeof(returnIndexStackTop);
  size += sizeof(ppu->ppuCtrl);
@@ -148,7 +150,15 @@ inline void saveState(jaffarCommon::serializer::Base& sr) const
     sr.push(dataStorage, sizeof(dataStorage)); 
  }
 
- sr.push(ram, sizeof(ram));
+ if (_storeSpriteBufferEnabled == true)
+ {
+    sr.push(ram, sizeof(ram));
+ }
+ else // skip the $0200-$02FF sprite DMA buffer (render-only); serialize the rest of RAM around it
+ {
+    sr.push(ram, 0x200);
+    sr.push(ram + 0x300, sizeof(ram) - 0x300);
+ }
 
  if (_storeStackEnabled == true)
  {
@@ -193,12 +203,20 @@ inline void loadState(jaffarCommon::deserializer::Base& d)
      d.pop(dataStorage, sizeof(dataStorage)); 
  }
  
- d.pop(ram, sizeof(ram));
+ if (_storeSpriteBufferEnabled == true)
+ {
+    d.pop(ram, sizeof(ram));
+ }
+ else // sprite DMA buffer ($0200-$02FF) was not stored; leave it as-is (game rewrites it before use)
+ {
+    d.pop(ram, 0x200);
+    d.pop(ram + 0x300, sizeof(ram) - 0x300);
+ }
 
  if (_storeStackEnabled == true)
  {
     d.pop(returnIndexStack, sizeof(returnIndexStack));
-    d.pop(&returnIndexStackTop, sizeof(returnIndexStackTop)); 
+    d.pop(&returnIndexStackTop, sizeof(returnIndexStackTop));
  }
 
  d.pop(&ppu->ppuCtrl, sizeof(ppu->ppuCtrl)); 

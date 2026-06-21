@@ -6,3 +6,4 @@ thread_local bool n = false;                      /**< Negative flag. */
 thread_local bool _storePPUEnabled = true;
 thread_local bool _storeDataStorageEnabled = true;
 thread_local bool _storeStackEnabled = true;
+thread_local bool _storeSpriteBufferEnabled = true;
