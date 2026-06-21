@@ -87,6 +87,27 @@ public:
     delete controller2;
 }
 
+// Builds the ascending list of [start,end) work-RAM ranges EXCLUDED from the serialized state for the
+// disabled render/scratch blocks; returns the count. Each range holds data the game regenerates every
+// frame before it is used (or only ever consumes for rendering), so its contents never need to travel
+// with a saved state -- after a restore the game overwrites them before the first read:
+//   SPR  $0200-$02FF  sprite/OAM DMA staging buffer (render-only; DMA'd to the PPU, never read by logic)
+//   SCRP $0450-$045F  per-frame player max-velocity scratch (rebuilt each frame from speed tables)
+//        $04B0-$04FF  per-frame object collision hitboxes (recomputed before each collision test)
+// Verified gameplay-neutral by corrupting each range every frame across a full 1-1..8-4 run (no other
+// RAM byte changed) and by byte-identical search solutions with vs without the exclusion.
+inline int getRamHoles(uint16_t holes[][2]) const
+{
+ int n = 0;
+ if (_storeSpriteBufferEnabled == false) { holes[n][0] = 0x200; holes[n][1] = 0x300; n++; }
+ if (_storeScratchEnabled == false)
+ {
+    holes[n][0] = 0x450; holes[n][1] = 0x460; n++;
+    holes[n][0] = 0x4B0; holes[n][1] = 0x500; n++;
+ }
+ return n; // ranges are appended in ascending address order
+}
+
 inline size_t getStateSize()
 {
  size_t size = 0;
@@ -107,9 +128,10 @@ inline size_t getStateSize()
     size += sizeof(dataStorage);
  }
 
- // The $0200-$02FF page is SMB's sprite (OAM) DMA staging buffer: the game rewrites it every frame and
- // only DMAs it out for rendering, never reading it for gameplay, so it can be excluded from the state.
- size += _storeSpriteBufferEnabled ? sizeof(ram) : (sizeof(ram) - 0x100);
+ // Work RAM, minus any excluded render/scratch holes (see getRamHoles).
+ uint16_t holes[8][2]; int nh = getRamHoles(holes);
+ size_t ramSkipped = 0; for (int i = 0; i < nh; i++) ramSkipped += holes[i][1] - holes[i][0];
+ size += sizeof(ram) - ramSkipped;
  size += sizeof(returnIndexStack);
  size += sizeof(returnIndexStackTop);
  size += sizeof(ppu->ppuCtrl);
@@ -150,14 +172,10 @@ inline void saveState(jaffarCommon::serializer::Base& sr) const
     sr.push(dataStorage, sizeof(dataStorage)); 
  }
 
- if (_storeSpriteBufferEnabled == true)
- {
-    sr.push(ram, sizeof(ram));
- }
- else // skip the $0200-$02FF sprite DMA buffer (render-only); serialize the rest of RAM around it
- {
-    sr.push(ram, 0x200);
-    sr.push(ram + 0x300, sizeof(ram) - 0x300);
+ { // Serialize work RAM as the segments between the excluded render/scratch holes (see getRamHoles).
+    uint16_t holes[8][2]; int nh = getRamHoles(holes); uint16_t pos = 0;
+    for (int i = 0; i < nh; i++) { sr.push(ram + pos, holes[i][0] - pos); pos = holes[i][1]; }
+    sr.push(ram + pos, sizeof(ram) - pos);
  }
 
  if (_storeStackEnabled == true)
@@ -203,14 +221,11 @@ inline void loadState(jaffarCommon::deserializer::Base& d)
      d.pop(dataStorage, sizeof(dataStorage)); 
  }
  
- if (_storeSpriteBufferEnabled == true)
- {
-    d.pop(ram, sizeof(ram));
- }
- else // sprite DMA buffer ($0200-$02FF) was not stored; leave it as-is (game rewrites it before use)
- {
-    d.pop(ram, 0x200);
-    d.pop(ram + 0x300, sizeof(ram) - 0x300);
+ { // Restore the work-RAM segments between the excluded holes; the holes keep their current (stale)
+   // contents, which the game overwrites before its next read (see getRamHoles).
+    uint16_t holes[8][2]; int nh = getRamHoles(holes); uint16_t pos = 0;
+    for (int i = 0; i < nh; i++) { d.pop(ram + pos, holes[i][0] - pos); pos = holes[i][1]; }
+    d.pop(ram + pos, sizeof(ram) - pos);
  }
 
  if (_storeStackEnabled == true)

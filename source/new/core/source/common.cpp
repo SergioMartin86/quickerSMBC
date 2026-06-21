@@ -7,3 +7,4 @@ thread_local bool _storePPUEnabled = true;
 thread_local bool _storeDataStorageEnabled = true;
 thread_local bool _storeStackEnabled = true;
 thread_local bool _storeSpriteBufferEnabled = true;
+thread_local bool _storeScratchEnabled = true;
